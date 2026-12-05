@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Graph Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+html,body{margin:0}
+/* Layout: controls column on the left, track scene over two live graphs on the right; stacks on phones. */
+:root {
+  --bg: #0b1020;
+  --panel: #121a2f;
+  --panel-2: #182240;
+  --line: #26324d;
+  --fg: #e8edf7;
+  --muted: #93a0ba;
+  --pos: #35d0c2;
+  --vel: #ffb347;
+  --acc: #b79cff;
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 24px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font-family: var(--font-display); font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.1; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 65ch; }
+.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 20px; align-items: start; }
+.col { display: grid; gap: 20px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chip { font: 500 13px var(--font-body); color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+:focus-visible { outline: 2px solid var(--pos); outline-offset: 2px; }
+
+.ctl { display: grid; gap: 4px; margin-bottom: 14px; }
+.ctl .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.ctl .row b { font-weight: 500; }
+.ctl output { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 13px; }
+input[type=range] { width: 100%; margin: 0; }
+#x0 { accent-color: var(--pos); } #u { accent-color: var(--vel); } #a { accent-color: var(--acc); } #tt { accent-color: var(--fg); }
+
+.eq { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; overflow-x: auto; white-space: nowrap; }
+.eq .p { color: var(--pos); } .eq .v { color: var(--vel); }
+
+.readouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-top: 16px; }
+.ro { display: grid; gap: 0; }
+.ro span { font-size: 12px; color: var(--muted); }
+.ro strong { font-family: var(--font-mono); font-weight: 500; font-size: 18px; font-variant-numeric: tabular-nums; }
+.ro.pos strong { color: var(--pos); } .ro.vel strong { color: var(--vel); } .ro.acc strong { color: var(--acc); }
+.note { margin: 14px 0 0; font-size: 13px; color: var(--muted); min-height: 2.9em; }
+.note b { color: var(--fg); font-weight: 600; }
+
+canvas { display: block; width: 100%; }
+#scene { height: 240px; }
+.graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.graphs canvas { height: 280px; }
+.gtitle { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-family: var(--font-display); font-weight: 600; }
+.gtitle small { font: 400 12px var(--font-body); color: var(--muted); }
+
+.transport { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.btn { font: 600 14px var(--font-body); background: var(--fg); color: var(--bg); border: 0; border-radius: 8px; padding: 9px 18px; cursor: pointer; min-width: 92px; }
+.btn.ghost { background: var(--panel-2); color: var(--fg); border: 1px solid var(--line); min-width: 0; padding: 8px 14px; }
+.transport .scrub { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.tlabel { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 4.2em; }
+select { font: 400 13px var(--font-body); background: var(--panel-2); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+
+.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.legend div { font-size: 13px; color: var(--muted); }
+.legend b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 2px; }
+
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .graphs, .legend { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Position–time and velocity–time graph generator</h1>
+    <p class="sub">Set the starting position, starting velocity and acceleration. The car moves along the track while both graphs are drawn from the same equations, for 8 seconds of straight-line motion.</p>
+  </header>
+
+  <div class="layout">
+    <div class="col">
+      <section class="panel" aria-label="Controls">
+        <p class="eyebrow">Inputs</p>
+        <div class="chips" role="group" aria-label="Example cases">
+          <button class="chip" id="p1" type="button">Case 1: constant velocity</button>
+          <button class="chip" id="p2" type="button">Case 2: speeding up</button>
+          <button class="chip" id="p3" type="button">Case 3: stops and reverses</button>
+        </div>
+        <div class="ctl"><div class="row"><b>Initial position x₀</b><output id="x0o"></output></div><input type="range" id="x0" min="-20" max="20" step="1" value="0"></div>
+        <div class="ctl"><div class="row"><b>Initial velocity u</b><output id="uo"></output></div><input type="range" id="u" min="-20" max="20" step="0.5" value="20"></div>
+        <div class="ctl"><div class="row"><b>Acceleration a</b><output id="ao"></output></div><input type="range" id="a" min="-6" max="6" step="0.5" value="-4"></div>
+        <div class="eq" id="eq"></div>
+        <div class="readouts">
+          <div class="ro"><span>Time t</span><strong id="rt"></strong></div>
+          <div class="ro pos"><span>Position x</span><strong id="rx"></strong></div>
+          <div class="ro vel"><span>Velocity v</span><strong id="rv"></strong></div>
+          <div class="ro acc"><span>Acceleration a</span><strong id="ra"></strong></div>
+          <div class="ro"><span>Displacement Δx</span><strong id="rd"></strong></div>
+          <div class="ro"><span>Distance travelled</span><strong id="rs"></strong></div>
+        </div>
+        <p class="note" id="note"></p>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-label="Track">
+        <p class="eyebrow">Track, in metres</p>
+        <canvas id="scene" role="img" aria-label="A car moving along a number line, with arrows for its velocity and acceleration"></canvas>
+        <div class="transport">
+          <button class="btn" id="play" type="button">Play</button>
+          <button class="btn ghost" id="reset" type="button">Restart</button>
+          <div class="scrub"><input type="range" id="tt" min="0" max="8" step="0.01" value="5" aria-label="Time"><span class="tlabel" id="tl"></span></div>
+          <label for="speed" style="font-size:13px;color:var(--muted)">Speed</label>
+          <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+        </div>
+      </section>
+
+      <div class="graphs">
+        <section class="panel"><div class="gtitle">Position–time <small>x in m</small></div><canvas id="gx" role="img" aria-label="Position against time graph"></canvas></section>
+        <section class="panel"><div class="gtitle">Velocity–time <small>v in m/s</small></div><canvas id="gv" role="img" aria-label="Velocity against time graph"></canvas></section>
+      </div>
+
+      <section class="panel legend">
+        <div><b>Slope of x–t</b>is the velocity, v = dx/dt.</div>
+        <div><b>Slope of v–t</b>is the acceleration, a = dv/dt.</div>
+        <div><b>Shaded area under v–t</b>is the displacement. Area below the axis counts as negative.</div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var T = 8;
+  var css = getComputedStyle(document.documentElement);
+  var C = function (n) { return css.getPropertyValue(n).trim(); };
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { x0: 0, u: 20, a: -4, t: 5, playing: false };
+
+  function X(t) { return state.x0 + state.u * t + 0.5 * state.a * t * t; }
+  function V(t) { return state.u + state.a * t; }
+  function turn() { if (state.a !== 0) { var tt = -state.u / state.a; if (tt > 0.005 && tt < T - 0.005) return tt; } return null; }
+  function dist(t) {
+    var tt = turn();
+    if (tt !== null && tt < t) return Math.abs(X(tt) - state.x0) + Math.abs(X(t) - X(tt));
+    return Math.abs(X(t) - state.x0);
+  }
+  function r(n, d) { var f = Math.pow(10, d); n = Math.round(n * f) / f; return n === 0 ? 0 : n; }
+  function fmt(n, d) { n = r(n, d); return (n < 0 ? '−' : '') + Math.abs(n).toFixed(d); }
+  function coef(n) { n = r(n, 2); return String(Math.abs(n)); }
+
+  function eqText() {
+    var x0 = state.x0, u = state.u, a = state.a, parts = [], h = a / 2;
+    function add(val, tail) {
+      var c = Math.abs(val) === 1 && tail ? '' : coef(val);
+      if (!parts.length) parts.push((val < 0 ? '−' : '') + c + tail);
+      else parts.push((val < 0 ? ' − ' : ' + ') + c + tail);
+    }
+    if (x0 !== 0) add(x0, '');
+    if (u !== 0) add(u, 't');
+    if (a !== 0) add(h, 't²');
+    var xs = parts.length ? parts.join('') : '0';
+    var vp = [];
+    if (u !== 0) vp.push((u < 0 ? '−' : '') + coef(u));
+    if (a !== 0) vp.push((vp.length ? (a < 0 ? ' − ' : ' + ') : (a < 0 ? '−' : '')) + (Math.abs(a) === 1 ? '' : coef(a)) + 't');
+    var vs = vp.length ? vp.join('') : '0';
+    return '<span class="p">x(t) = ' + xs + '</span><br><span class="v">v(t) = ' + vs + '</span>';
+  }
+
+  /* ---------- canvas helpers ---------- */
+  function prep(cv) {
+    var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx: ctx, w: w, h: h };
+  }
+  function niceStep(range, count) {
+    var raw = range / count, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  }
+  function ticks(min, max, count) {
+    var s = niceStep(max - min, count), a = Math.floor(min / s + 1e-9) * s, b = Math.ceil(max / s - 1e-9) * s, out = [];
+    for (var v = a; v <= b + s * 1e-6; v += s) out.push(Math.round(v / s) * s);
+    return out;
+  }
+  var MONO = "11px 'JetBrains Mono', ui-monospace, monospace";
+
+  function drawGraph(cv, f, color, unit, area) {
+    var p = prep(cv), ctx = p.ctx, w = p.w, h = p.h;
+    var L = 46, R = 14, TP = 14, B = 32, N = 240, i, lo = 0, hi = 0;
+    for (i = 0; i <= N; i++) { var y = f(T * i / N); if (y < lo) lo = y; if (y > hi) hi = y; }
+    if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+    var tk = ticks(lo, hi, 5); lo = tk[0]; hi = tk[tk.length - 1];
+    function mx(t) { return L + t / T * (w - L - R); }
+    function my(v) { return TP + (hi - v) / (hi - lo) * (h - TP - B); }
+    ctx.font = MONO; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 1; ctx.strokeStyle = C('--line'); ctx.fillStyle = C('--muted'); ctx.textAlign = 'right';
+    tk.forEach(function (v) { ctx.beginPath(); ctx.moveTo(L, my(v) + 0.5); ctx.lineTo(w - R, my(v) + 0.5); ctx.stroke(); ctx.fillText(String(r(v, 2)).replace('-', '−'), L - 8, my(v)); });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (i = 0; i <= T; i++) { ctx.beginPath(); ctx.moveTo(mx(i) + 0.5, TP); ctx.lineTo(mx(i) + 0.5, h - B); ctx.stroke(); ctx.fillText(String(i), mx(i), h - B + 8); }
+    ctx.fillStyle = C('--muted'); ctx.textAlign = 'right'; ctx.fillText('t (s)', w - R, h - 14);
+    ctx.strokeStyle = C('--muted'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L, my(0)); ctx.lineTo(w - R, my(0)); ctx.stroke();
+
+    var t = state.t, M = Math.max(2, Math.round(N * t / T));
+    if (area) {
+      ctx.beginPath(); ctx.moveTo(mx(0), my(0));
+      for (i = 0; i <= M; i++) { var tt = t * i / M; ctx.lineTo(mx(tt), my(f(tt))); }
+      ctx.lineTo(mx(t), my(0)); ctx.closePath(); ctx.globalAlpha = 0.22; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1;
+    }
+    ctx.beginPath(); for (i = 0; i <= N; i++) { var q = T * i / N; i ? ctx.lineTo(mx(q), my(f(q))) : ctx.moveTo(mx(q), my(f(q))); }
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); for (i = 0; i <= M; i++) { var s = t * i / M; i ? ctx.lineTo(mx(s), my(f(s))) : ctx.moveTo(mx(s), my(f(s))); }
+    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+
+    var tt0 = turn();
+    if (tt0 !== null) {
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = C('--muted'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(mx(tt0), TP); ctx.lineTo(mx(tt0), h - B); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C('--muted'); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      if (Math.abs(tt0 - state.t) > 0.6) ctx.fillText('t = ' + r(tt0, 2), mx(tt0), TP + 12);
+    }
+    ctx.setLineDash([3, 4]); ctx.strokeStyle = C('--fg'); ctx.globalAlpha = 0.5; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(mx(t), TP); ctx.lineTo(mx(t), h - B); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(mx(t), my(f(t)), 5.5, 0, 6.2832); ctx.fillStyle = C('--bg'); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = color; ctx.stroke();
+  }
+
+  function arrow(ctx, x, y, len, color, label) {
+    if (Math.abs(len) < 3) return;
+    var d = len < 0 ? -1 : 1, x2 = x + len;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2 - d * 4, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y); ctx.lineTo(x2 - d * 9, y - 6); ctx.lineTo(x2 - d * 9, y + 6); ctx.closePath(); ctx.fill();
+    ctx.font = "600 12px 'Inter', sans-serif"; ctx.textBaseline = 'middle'; ctx.textAlign = d > 0 ? 'left' : 'right';
+    ctx.fillText(label, x2 + d * 6, y);
+  }
+
+  function drawScene() {
+    var p = prep($('scene')), ctx = p.ctx, w = p.w, h = p.h, i;
+    var lo = state.x0, hi = state.x0;
+    for (i = 0; i <= 80; i++) { var xv = X(T * i / 80); if (xv < lo) lo = xv; if (xv > hi) hi = xv; }
+    if (hi - lo < 10) { var mid = (hi + lo) / 2; lo = mid - 5; hi = mid + 5; }
+    var pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    var ML = 34, MR = 34, road = 150;
+    function mx(v) { return ML + (v - lo) / (hi - lo) * (w - ML - MR); }
+    ctx.fillStyle = C('--panel-2'); ctx.fillRect(0, road, w, 16);
+    ctx.strokeStyle = C('--line'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, road + 0.5); ctx.lineTo(w, road + 0.5); ctx.stroke();
+    ctx.font = MONO; ctx.fillStyle = C('--muted'); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ticks(lo, hi, 9).forEach(function (v) {
+      if (v < lo || v > hi) return;
+      ctx.strokeStyle = C('--muted'); ctx.beginPath(); ctx.moveTo(mx(v) + 0.5, road + 16); ctx.lineTo(mx(v) + 0.5, road + 22); ctx.stroke();
+      ctx.fillText(String(r(v, 2)).replace('-', '−'), mx(v), road + 26);
+    });
+    var xs = mx(state.x0);
+    ctx.strokeStyle = C('--muted'); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs, road - 30); ctx.lineTo(xs, road); ctx.stroke();
+    ctx.fillStyle = C('--muted'); ctx.beginPath(); ctx.moveTo(xs, road - 30); ctx.lineTo(xs + 12, road - 25); ctx.lineTo(xs, road - 20); ctx.closePath(); ctx.fill();
+    ctx.font = "12px 'Inter', sans-serif"; ctx.textAlign = 'center'; ctx.fillText('start', xs, road + 48);
+
+    var x = X(state.t), v = V(state.t), cx = mx(x);
+    ctx.strokeStyle = C('--pos'); ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(xs, road + 8); ctx.lineTo(cx, road + 8); ctx.stroke(); ctx.lineCap = 'butt';
+
+    ctx.save(); ctx.translate(cx, road); if (v < -0.001) ctx.scale(-1, 1);
+    ctx.fillStyle = C('--pos');
+    ctx.beginPath(); ctx.roundRect(-28, -20, 56, 14, 4); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-14, -20); ctx.lineTo(-8, -32); ctx.lineTo(8, -32); ctx.lineTo(16, -20); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = C('--bg'); ctx.globalAlpha = 0.55;
+    ctx.beginPath(); ctx.moveTo(-9, -21); ctx.lineTo(-5, -29); ctx.lineTo(0, -29); ctx.lineTo(0, -21); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(4, -21); ctx.lineTo(4, -29); ctx.lineTo(7, -29); ctx.lineTo(12, -21); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    [-16, 16].forEach(function (wx) { ctx.beginPath(); ctx.arc(wx, -6, 6, 0, 6.2832); ctx.fillStyle = C('--bg'); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C('--fg'); ctx.stroke(); });
+    ctx.restore();
+
+    var kv = Math.min(5, 150 / Math.max(1, Math.abs(V(0)), Math.abs(V(T))));
+    arrow(ctx, cx, road - 50, v * kv, C('--vel'), 'v');
+    arrow(ctx, cx, road - 70, state.a * 14, C('--acc'), 'a');
+  }
+
+  /* ---------- UI ---------- */
+  function sync() {
+    $('x0o').textContent = fmt(state.x0, 0) + ' m';
+    $('uo').textContent = fmt(state.u, 1) + ' m/s';
+    $('ao').textContent = fmt(state.a, 1) + ' m/s²';
+    $('eq').innerHTML = eqText();
+    var t = state.t, x = X(t), v = V(t);
+    $('rt').textContent = fmt(t, 2) + ' s';
+    $('rx').textContent = fmt(x, 1) + ' m';
+    $('rv').textContent = fmt(v, 1) + ' m/s';
+    $('ra').textContent = fmt(state.a, 1) + ' m/s²';
+    $('rd').textContent = fmt(x - state.x0, 1) + ' m';
+    $('rs').textContent = fmt(dist(t), 1) + ' m';
+    $('tl').textContent = fmt(t, 2) + ' s';
+    $('tt').value = t;
+    var tt = turn(), note;
+    if (tt !== null) note = 'The car stops for an instant at <b>t = ' + fmt(tt, 2) + ' s</b>, at x = ' + fmt(X(tt), 1) + ' m, then reverses. Displacement and distance travelled differ after that.';
+    else if (state.a === 0 && state.u === 0) note = 'No velocity and no acceleration: the car stays at x₀.';
+    else if (state.a === 0) note = 'No acceleration: velocity is constant, so x–t is a straight line and v–t is flat.';
+    else note = 'The car never changes direction, so displacement and distance travelled are equal.';
+    $('note').innerHTML = note;
+    [['p1', 0, 5, 0], ['p2', 0, 0, 2], ['p3', 0, 20, -4]].forEach(function (c) {
+      $(c[0]).setAttribute('aria-pressed', String(state.x0 === c[1] && state.u === c[2] && state.a === c[3]));
+    });
+    $('play').textContent = state.playing ? 'Pause' : (state.t >= T ? 'Replay' : 'Play');
+    drawScene();
+    drawGraph($('gx'), X, C('--pos'), 'm', false);
+    drawGraph($('gv'), V, C('--vel'), 'm/s', true);
+  }
+
+  ['x0', 'u', 'a'].forEach(function (k) { $(k).addEventListener('input', function () { state[k] = parseFloat(this.value); sync(); }); });
+  $('tt').addEventListener('input', function () { state.playing = false; state.t = parseFloat(this.value); sync(); });
+  function setCase(x0, u, a) { state.x0 = x0; state.u = u; state.a = a; $('x0').value = x0; $('u').value = u; $('a').value = a; state.t = 0; state.playing = true; last = null; sync(); loop(); }
+  $('p1').addEventListener('click', function () { setCase(0, 5, 0); });
+  $('p2').addEventListener('click', function () { setCase(0, 0, 2); });
+  $('p3').addEventListener('click', function () { setCase(0, 20, -4); });
+  $('play').addEventListener('click', function () {
+    if (state.playing) { state.playing = false; sync(); return; }
+    if (state.t >= T) state.t = 0;
+    state.playing = true; last = null; sync(); loop();
+  });
+  $('reset').addEventListener('click', function () { state.t = 0; state.playing = false; sync(); });
+
+  var last = null;
+  function loop() {
+    requestAnimationFrame(function (ts) {
+      if (!state.playing) return;
+      if (last !== null) state.t += (ts - last) / 1000 * parseFloat($('speed').value);
+      last = ts;
+      if (state.t >= T) { state.t = T; state.playing = false; }
+      sync();
+      if (state.playing) loop();
+    });
+  }
+
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function () { sync(); }); ['scene', 'gx', 'gv'].forEach(function (id) { ro.observe($(id)); }); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(sync);
+  sync();
+})();
+</script>
+</body>
+</html>
